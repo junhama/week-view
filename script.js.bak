@@ -1,0 +1,147 @@
+let tasks = {}; // key: date string (YYYY-MM-DD), value: array of task objects
+// Each task object: {id, text, completed}
+
+const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+document.addEventListener('DOMContentLoaded', () => {
+  const weekHeader = document.getElementById('week-header');
+  const taskContainer = document.getElementById('task-container');
+
+  // Load from localStorage
+  if (localStorage.getItem('tasks')) {
+    tasks = JSON.parse(localStorage.getItem('tasks'));
+  }
+
+  // Render the week
+  renderWeek();
+
+  // Re-render on storage change (for sync across tabs)
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'tasks') {
+      tasks = JSON.parse(e.newValue);
+      renderWeek();
+    }
+  });
+});
+
+function renderWeek() {
+  // Clear
+  weekHeader.innerHTML = '';
+  taskContainer.innerHTML = '';
+
+  // Get the current week (starting from Monday)
+  const today = new Date();
+  const startOfWeek = new Date(today);
+  startOfWeek.setDate(today.getDate() - ((today.getDay() + 6) % 7)); // Monday
+  startOfWeek.setHours(0,0,0,0);
+
+  // Create 7 days
+  for (let i = 0; i < 7; i++) {
+    const currentDay = new Date(startOfWeek);
+    currentDay.setDate(startOfWeek.getDate() + i);
+    const dateStr = currentDay.toISOString().split('T')[0]; // YYYY-MM-DD
+
+    // Day header
+    const headerDiv = document.createElement('div');
+    headerDiv.className = 'day-header';
+    headerDiv.innerHTML = `
+      <div>${days[currentDay.getDay()]}</div>
+      <div class="date">${currentDay.getDate()}</div>
+    `;
+    weekHeader.appendChild(headerDiv);
+
+    // Day tasks container
+    const dayDiv = document.createElement('div');
+    dayDiv.className = 'day-tasks';
+
+    const taskList = document.createElement('ul');
+    taskList.className = 'task-list';
+
+    // Get tasks for this day
+    const dayTasks = tasks[dateStr] || [];
+
+    dayTasks.forEach(task => {
+      const li = document.createElement('li');
+      li.className = 'task-item ${task.completed ? 'completed' : ''}';
+      li.innerHTML = `
+        <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}>
+        <span class="task-text">${escapeHtml(task.text)}</span>
+        <button class="delete-btn" data-id="${task.id}">&times;</button>
+      `;
+      // Add event listeners
+      const checkbox = li.querySelector('.task-checkbox');
+      checkbox.addEventListener('change', () => {
+        task.completed = checkbox.checked;
+        saveTasks();
+        renderWeek(); // re-render to update completed state
+      });
+      const deleteBtn = li.querySelector('.delete-btn');
+      deleteBtn.addEventListener('click', () => {
+        // Remove task from array
+        const index = dayTasks.findIndex(t => t.id === task.id);
+        if (index > -1) {
+          dayTasks.splice(index, 1);
+          if (dayTasks.length === 0) {
+            delete tasks[dateStr];
+          } else {
+            tasks[dateStr] = dayTasks;
+          }
+          saveTasks();
+          renderWeek();
+        }
+      });
+      taskList.appendChild(li);
+    });
+
+    // Add task form
+    const formDiv = document.createElement('div');
+    formDiv.className = 'add-task';
+    formDiv.innerHTML = `
+      <input type="text" placeholder="タスクを追加" />
+      <button>追加</button>
+    `;
+    const input = formDiv.querySelector('input');
+    const button = formDiv.querySelector('button');
+    button.addEventListener('click', () => {
+      const text = input.value.trim();
+      if (text === '') return;
+      const newTask = {
+        id: Date.now() + Math.random(), // simple unique id
+        text: text,
+        completed: false
+      };
+      if (!tasks[dateStr]) {
+        tasks[dateStr] = [];
+      }
+      tasks[dateStr].push(newTask);
+      saveTasks();
+      renderWeek();
+      input.value = '';
+    });
+    // Also allow Enter key
+    input.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        button.click();
+      }
+    });
+
+    dayDiv.appendChild(taskList);
+    dayDiv.appendChild(formDiv);
+    taskContainer.appendChild(dayDiv);
+  }
+}
+
+function saveTasks() {
+  localStorage.setItem('tasks', JSON.stringify(tasks));
+}
+
+function escapeHtml(text) {
+  const map = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return text.replace(/[&<>"']/g, m => map[m]);
+}}
